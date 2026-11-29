@@ -12,7 +12,7 @@
     android:paddingStart="8dp"
     android:paddingEnd="8dp">
 
-    <!-- IMAGEN DEL GRUPO (O candado si falta) -->
+    <!-- IMAGEN DEL GRUPO/CANDADO SI NO ESTÁ DESBLOQUEADO -->
     <ImageView
         android:id="@+id/imgGroup"
         android:layout_width="68dp"

@@ -4,9 +4,9 @@ import androidx.fragment.app.Fragment;
 import android.os.Bundle;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.FragmentManager;
-import androidx.fragment.app.FragmentTransactionKt;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
+import androidx.fragment.app.FragmentTransaction;
 
 public class MainActivity extends AppCompatActivity {
     @Override
@@ -15,13 +15,6 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         BottomNavigationView bottomNavigationView = findViewById(R.id.bottomNavigationView);
-
-        // DEFAULT PESTAÑA GACHA
-        bottomNavigationView.setSelectedItemId(R.id.nav_gacha);
-
-        if (savedInstanceState == null) {
-            cargarPestaña(new FragmentoGacha());
-        }
 
         // DETECTAR APARTADO DEL MENU
         bottomNavigationView.setOnItemSelectedListener(item -> {
@@ -37,14 +30,18 @@ public class MainActivity extends AppCompatActivity {
                 cargarPestaña(new FragmentoAlbum());
 
                 return true;
-            } else if (itemId == R.id.nav_perfil) {
+            } else if (itemId == R.id.nav_busqueda) {
                 // CARGAR PANTALLA PERFIL
-                cargarPestaña(new FragmentoPerfil());
+                cargarPestaña(new FragmentoBusqueda());
 
                 return true;
             }
             return false;
         });
+
+        // DEFAULT PESTAÑA GACHA
+        bottomNavigationView.setSelectedItemId(R.id.nav_gacha);
+
     }
 
     protected void cargarPestaña(Fragment fragment) {
