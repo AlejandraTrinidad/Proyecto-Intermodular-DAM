@@ -59,12 +59,6 @@ public class Componente {
 
     @Override
     public String toString() {
-        return "Componente{" +
-                "componente_id=" + componente_id +
-                ", grupo_id=" + grupo_id +
-                ", nombre='" + nombre + '\'' +
-                ", rol='" + rol + '\'' +
-                ", fecha_nacimiento=" + fecha_nacimiento +
-                '}';
+        return "Componente{" + "componente_id=" + componente_id + ", grupo_id=" + grupo_id + ", nombre='" + nombre + '\'' + ", rol='" + rol + '\'' + ", fecha_nacimiento=" + fecha_nacimiento + '}';
     }
 }

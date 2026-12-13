@@ -14,4 +14,9 @@
         android:id="@+id/nav_busqueda"
         android:icon="@drawable/icono_busqueda"
         android:title="Info Grupos" />
+
+    <item
+        android:id="@+id/nav_eventos"
+        android:icon="@drawable/icono_evento"
+        android:title="Eventos" />
 </menu>
