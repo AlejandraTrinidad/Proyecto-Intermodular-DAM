@@ -67,6 +67,15 @@
             android:src="@android:drawable/ic_media_play"
             app:tint="#D1B3FF" />
 
+        <ImageButton
+            android:id="@+id/btnRecuerdoEvento"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Recuerdo del evento"
+            android:src="@android:drawable/ic_menu_camera"
+            app:tint="#E9D5FF" />
+
     </LinearLayout>
 
 </com.google.android.material.card.MaterialCardView>

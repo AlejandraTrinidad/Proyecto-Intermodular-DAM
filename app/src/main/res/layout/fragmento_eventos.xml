@@ -45,13 +45,83 @@
 
     </com.google.android.material.card.MaterialCardView>
 
+    <!-- BARRA DE MODOS Y RECUERDO RÁPIDO -->
+    <LinearLayout
+        android:id="@+id/barraModosEventos"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="12dp"
+        android:layout_marginTop="10dp"
+        android:orientation="vertical"
+        app:layout_constraintTop_toBottomOf="@id/contenedorMapaEventos"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnModoCerca"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#7C3AED"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="Cerca"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnModoTodos"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginHorizontal="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#5B21B6"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="Todos"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnModoRecuerdos"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#3B0764"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="Recuerdos"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnNuevoRecuerdoRapido"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="6dp"
+            android:backgroundTint="#9333EA"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:text="+ Recuerdo rápido"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+    </LinearLayout>
+
     <!-- LISTADO DE EVENTOS -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvEventosKpop"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginTop="10dp"
-        app:layout_constraintTop_toBottomOf="@id/contenedorMapaEventos"
+        android:layout_marginTop="8dp"
+        app:layout_constraintTop_toBottomOf="@id/barraModosEventos"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />

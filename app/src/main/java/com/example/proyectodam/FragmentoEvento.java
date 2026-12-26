@@ -10,13 +10,19 @@ import android.location.Geocoder;
 import android.location.Location;
 import android.location.LocationManager;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -29,22 +35,31 @@ import org.osmdroid.views.overlay.Marker;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.HashMap;
 
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
 public class FragmentoEvento extends Fragment implements GestorConectividad.ListenerRed, AdaptadorEventosKpop.OnEventoClickListener {
+
+    private enum ModoVista { CERCA, TODOS, MIS_RECUERDOS }
+
     private RecyclerView rvEventosKpop;
     private AdaptadorEventosKpop adaptadorEventos;
     private GestorConectividad gestor;
     private MapView mapaEventosKpop;
 
+    private Button btnModoCerca;
+    private Button btnModoTodos;
+    private Button btnModoRecuerdos;
+
     private Location ultimaUbicacion;
+    private final List<EventoKpop> eventosTotales = new ArrayList<>();
+    private ModoVista modoActual = ModoVista.CERCA;
 
     // UBICACIÓN DEFAULT EN CASO DE NO DAR PERMISO PARA MOSTRAR LA UBICACIÓN
     private static final String provincia_default = "Barcelona";
@@ -72,20 +87,33 @@ public class FragmentoEvento extends Fragment implements GestorConectividad.List
         }
     }
 
+    @Override
+    public void onRecuerdoClick(EventoKpop evento) {
+        if (evento == null || !isAdded()) {
+            return;
+        }
+        String idEvento = String.valueOf(evento.getId());
+        BottomSheetRecuerdoEvento sheet = BottomSheetRecuerdoEvento.nuevaInstancia(
+                idEvento,
+                evento.getTitulo(),
+                evento.getCiudad(),
+                evento.getFecha()
+        );
+        sheet.show(getChildFragmentManager(), "recuerdo_evento");
+    }
+
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        // CREA EL DISEÑO XML DEL FRAGMENTO
         View view = inflater.inflate(R.layout.fragmento_eventos, container, false);
 
-        // BUSCA EL RECYCLER VIEW Y LE ASIGNA EL ADAPTER
         rvEventosKpop = view.findViewById(R.id.rvEventosKpop);
         rvEventosKpop.setLayoutManager(new LinearLayoutManager(requireContext()));
         adaptadorEventos = new AdaptadorEventosKpop(new ArrayList<>(), this);
         rvEventosKpop.setAdapter(adaptadorEventos);
 
         return view;
-        }
+    }
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
@@ -132,6 +160,35 @@ public class FragmentoEvento extends Fragment implements GestorConectividad.List
             moverCamaraA(centro_barcelona, 11.00);
         }
 
+        btnModoCerca = view.findViewById(R.id.btnModoCerca);
+        btnModoTodos = view.findViewById(R.id.btnModoTodos);
+        btnModoRecuerdos = view.findViewById(R.id.btnModoRecuerdos);
+        Button btnNuevoRecuerdoRapido = view.findViewById(R.id.btnNuevoRecuerdoRapido);
+
+        if (btnModoCerca != null) {
+            btnModoCerca.setOnClickListener(v -> {
+                modoActual = ModoVista.CERCA;
+                aplicarModoVista();
+            });
+        }
+        if (btnModoTodos != null) {
+            btnModoTodos.setOnClickListener(v -> {
+                modoActual = ModoVista.TODOS;
+                aplicarModoVista();
+            });
+        }
+        if (btnModoRecuerdos != null) {
+            btnModoRecuerdos.setOnClickListener(v -> {
+                modoActual = ModoVista.MIS_RECUERDOS;
+                aplicarModoVista();
+            });
+        }
+        if (btnNuevoRecuerdoRapido != null) {
+            btnNuevoRecuerdoRapido.setOnClickListener(v -> mostrarSelectorEventoParaRecuerdo());
+        }
+
+        actualizarEstadoBotonesModo();
+
         if (getActivity() instanceof MainActivity) {
             MainActivity actividad = (MainActivity) getActivity();
             actividad.pedirUbicacionPrimeraVezEnEventos();
@@ -145,17 +202,15 @@ public class FragmentoEvento extends Fragment implements GestorConectividad.List
     @Override
     public void onStop() {
         super.onStop();
-        if(gestor != null) {
+        if (gestor != null) {
             gestor.detenerObservacion();
         }
     }
 
-    // CARGAMOS LOS EVENTOS DESDE LA API HACIENDO UNA PETICIÓN HTTPS Y ACTUALIZAMOS EL RECYCLER VIEW
     public void cargarEventosDesdeApi() {
         ApiEventosServicio api = ClienteRed.getInstancia().create(ApiEventosServicio.class);
         Call<List<EventoKpop>> llamada = api.obtenerEventos();
 
-        // EJECUTAMOS LLAMADA EN SEGUNDAO PLANO
         llamada.enqueue(new Callback<List<EventoKpop>>() {
             @Override
             public void onResponse(Call<List<EventoKpop>> call, Response<List<EventoKpop>> response) {
@@ -163,30 +218,66 @@ public class FragmentoEvento extends Fragment implements GestorConectividad.List
                     return;
                 }
                 if (response.isSuccessful() && response.body() != null) {
-                    List<EventoKpop> eventosTotales = response.body();
-                    String provinciaUsuario = obtenerProvinciaUsuario();
-                    List<EventoKpop> eventosFiltrados = filtrarEventosPorZona(eventosTotales, provinciaUsuario);
-                    // SI ES CORRECTO ACTUALIZAMOS EVENTOS DEL USUARIO
-                    adaptadorEventos.actualizarLista(eventosFiltrados);
-                    // CENTRAMOS EL MAPA EN LA PROVINCIA DEL USUARIO Y CARGAMOS MARCADORES
-                    mostrarMarcadoresEnMapa(eventosFiltrados);
-                    centrarMapaProvinciaUsuario(eventosFiltrados);
+                    eventosTotales.clear();
+                    eventosTotales.addAll(response.body());
+                    new GestorMultimediaEvento(requireContext()).guardarCacheEventosApi(eventosTotales);
+                    aplicarModoVista();
                 } else {
                     Toast.makeText(requireContext(), "Error al cargar eventos (" + response.code() + ")", Toast.LENGTH_SHORT).show();
+                    aplicarModoVista();
                 }
             }
 
-            // SI FALLA PUES LANZAMOS AVISO DE QUE NO SE HA PODIDO CARGAR LOS EVENTOS
             @Override
             public void onFailure(Call<List<EventoKpop>> call, Throwable t) {
                 if (!isAdded()) {
                     return;
                 }
                 Toast.makeText(requireContext(), "No se pudieron cargar los eventos", Toast.LENGTH_SHORT).show();
+                aplicarModoVista();
             }
         });
     }
-    // OBTIENE LOS EVENTOS DE LA PROVINCIA DEL USUARIO
+
+    private void actualizarEstadoBotonesModo() {
+        if (btnModoCerca != null) btnModoCerca.setAlpha(modoActual == ModoVista.CERCA ? 1f : 0.6f);
+        if (btnModoTodos != null) btnModoTodos.setAlpha(modoActual == ModoVista.TODOS ? 1f : 0.6f);
+        if (btnModoRecuerdos != null) btnModoRecuerdos.setAlpha(modoActual == ModoVista.MIS_RECUERDOS ? 1f : 0.6f);
+    }
+
+    private void aplicarModoVista() {
+        if (!isAdded() || adaptadorEventos == null) {
+            return;
+        }
+
+        actualizarEstadoBotonesModo();
+
+        GestorMultimediaEvento gestorMedia = new GestorMultimediaEvento(requireContext());
+        List<EventoKpop> fuenteCatalogo = eventosTotales.isEmpty()
+                ? gestorMedia.obtenerCacheEventosApi()
+                : eventosTotales;
+
+        List<EventoKpop> listaMostrar;
+        if (modoActual == ModoVista.TODOS) {
+            listaMostrar = new ArrayList<>(fuenteCatalogo);
+        } else if (modoActual == ModoVista.MIS_RECUERDOS) {
+            listaMostrar = gestorMedia.obtenerEventosConRecuerdo();
+        } else {
+            String provinciaUsuario = obtenerProvinciaUsuario();
+            listaMostrar = filtrarEventosPorZona(fuenteCatalogo, provinciaUsuario);
+        }
+
+        adaptadorEventos.actualizarLista(listaMostrar);
+        if (modoActual != ModoVista.MIS_RECUERDOS) {
+            mostrarMarcadoresEnMapa(listaMostrar);
+            centrarMapaProvinciaUsuario(listaMostrar);
+        } else if (mapaEventosKpop != null) {
+            mapaEventosKpop.getOverlays().removeIf(overlay -> overlay instanceof Marker);
+            marcadoresPorEvento.clear();
+            mapaEventosKpop.invalidate();
+        }
+    }
+
     private List<EventoKpop> filtrarEventosPorZona(List<EventoKpop> eventos, String zonaObjetivo) {
         List<EventoKpop> filtrados = new ArrayList<>();
         if (eventos == null) {
@@ -210,8 +301,186 @@ public class FragmentoEvento extends Fragment implements GestorConectividad.List
         return filtrados;
     }
 
+    private void mostrarSelectorEventoParaRecuerdo() {
+        if (!isAdded()) {
+            return;
+        }
 
-    // METODO PARA MOVER LA CÁMARA Y NO REPETIR CÓDIGO
+        Context context = requireContext();
+        float density = getResources().getDisplayMetrics().density;
+        int pad = (int) (16 * density);
+
+        LinearLayout contenedor = new LinearLayout(context);
+        contenedor.setOrientation(LinearLayout.VERTICAL);
+        contenedor.setPadding(pad, pad, pad, pad);
+
+        EditText etFiltro = new EditText(context);
+        etFiltro.setHint("Filtrar por grupo o ciudad (ej. TWICE, Barcelona)");
+        contenedor.addView(etFiltro);
+
+        RecyclerView rvSelector = new RecyclerView(context);
+        rvSelector.setLayoutManager(new LinearLayoutManager(context));
+        LinearLayout.LayoutParams lpRv = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (int) (320 * density)
+        );
+        lpRv.topMargin = (int) (10 * density);
+        rvSelector.setLayoutParams(lpRv);
+        contenedor.addView(rvSelector);
+
+        List<EventoKpop> catalogo = construirCatalogoParaSelector();
+
+        AlertDialog[] dialogRef = new AlertDialog[1];
+        AdaptadorEventosKpop adaptadorSelector = new AdaptadorEventosKpop(
+                catalogo,
+                new AdaptadorEventosKpop.OnEventoClickListener() {
+                    @Override
+                    public void onRecuerdoClick(EventoKpop evento) {
+                        if (dialogRef[0] != null) {
+                            dialogRef[0].dismiss();
+                        }
+                        FragmentoEvento.this.onRecuerdoClick(evento);
+                    }
+
+                    @Override
+                    public void onCentrarEnMapaClick(EventoKpop evento) {
+                        if (dialogRef[0] != null) {
+                            dialogRef[0].dismiss();
+                        }
+                        FragmentoEvento.this.onCentrarEnMapaClick(evento);
+                    }
+                },
+                true
+        );
+        rvSelector.setAdapter(adaptadorSelector);
+
+        etFiltro.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                String consulta = s.toString().trim().toLowerCase(Locale.getDefault());
+                if (consulta.isEmpty()) {
+                    adaptadorSelector.actualizarLista(new ArrayList<>(catalogo));
+                    return;
+                }
+                List<EventoKpop> filtrados = new ArrayList<>();
+                for (EventoKpop evento : catalogo) {
+                    if (evento == null) {
+                        continue;
+                    }
+                    String combinado = (safeText(evento.getTitulo()) + " "
+                            + safeText(evento.getGrupo()) + " "
+                            + safeText(evento.getCiudad()) + " "
+                            + safeText(evento.getFecha())).toLowerCase(Locale.getDefault());
+                    if (combinado.contains(consulta)) {
+                        filtrados.add(evento);
+                    }
+                }
+                adaptadorSelector.actualizarLista(filtrados);
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+
+        AlertDialog dialog = new AlertDialog.Builder(context)
+                .setTitle("Elige el evento")
+                .setView(contenedor)
+                .setNeutralButton("No está en la lista", (d, w) -> mostrarDialogoRecuerdoRapido())
+                .setNegativeButton("Cerrar", null)
+                .create();
+
+        dialogRef[0] = dialog;
+        dialog.show();
+    }
+
+    private List<EventoKpop> construirCatalogoParaSelector() {
+        GestorMultimediaEvento gestorMedia = new GestorMultimediaEvento(requireContext());
+        List<EventoKpop> resultado = eventosTotales.isEmpty()
+                ? gestorMedia.obtenerCacheEventosApi()
+                : new ArrayList<>(eventosTotales);
+        List<EventoKpop> locales = gestorMedia.obtenerEventosConRecuerdo();
+
+        for (EventoKpop local : locales) {
+            if (local == null) {
+                continue;
+            }
+            boolean yaExiste = false;
+            for (EventoKpop apiEvento : resultado) {
+                if (apiEvento == null) {
+                    continue;
+                }
+                boolean mismoId = apiEvento.getId() != 0 && apiEvento.getId() == local.getId();
+                boolean mismoTituloFecha = safeText(apiEvento.getTitulo()).equalsIgnoreCase(safeText(local.getTitulo()))
+                        && safeText(apiEvento.getFecha()).equals(safeText(local.getFecha()));
+                if (mismoId || mismoTituloFecha) {
+                    yaExiste = true;
+                    break;
+                }
+            }
+            if (!yaExiste) {
+                resultado.add(local);
+            }
+        }
+        return resultado;
+    }
+
+    private String safeText(String valor) {
+        return valor == null ? "" : valor;
+    }
+
+    private void mostrarDialogoRecuerdoRapido() {
+        Context context = requireContext();
+        LinearLayout contenedor = new LinearLayout(context);
+        contenedor.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        contenedor.setPadding(pad, pad, pad, pad);
+
+        EditText etTitulo = new EditText(context);
+        etTitulo.setHint("Título del evento (ej. Stray Kids World Tour)");
+        EditText etGrupo = new EditText(context);
+        etGrupo.setHint("Grupo / artista");
+        EditText etCiudad = new EditText(context);
+        etCiudad.setHint("Ciudad");
+        EditText etFecha = new EditText(context);
+        etFecha.setHint("Fecha (ej. 2026-12-25)");
+
+        contenedor.addView(etTitulo);
+        contenedor.addView(etGrupo);
+        contenedor.addView(etCiudad);
+        contenedor.addView(etFecha);
+
+        new AlertDialog.Builder(context)
+                .setTitle("Nuevo recuerdo")
+                .setView(contenedor)
+                .setPositiveButton("Continuar", (d, w) -> {
+                    String titulo = etTitulo.getText().toString().trim();
+                    if (titulo.isEmpty()) {
+                        Toast.makeText(context, "Pon al menos un título", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String grupo = etGrupo.getText().toString().trim();
+                    String ciudad = etCiudad.getText().toString().trim();
+                    String fecha = etFecha.getText().toString().trim();
+                    String idManual = "manual_" + System.currentTimeMillis();
+
+                    GestorMultimediaEvento gestorMedia = new GestorMultimediaEvento(context);
+                    String clave = gestorMedia.construirClaveEvento(idManual, titulo, fecha);
+                    gestorMedia.guardarMetadatosEvento(clave, idManual, titulo, grupo, ciudad, fecha);
+
+                    BottomSheetRecuerdoEvento sheet = BottomSheetRecuerdoEvento.nuevaInstancia(
+                            idManual, titulo, ciudad, fecha
+                    );
+                    sheet.show(getChildFragmentManager(), "recuerdo_evento");
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
     private void moverCamaraA(GeoPoint punto, double zoom) {
         if (mapaEventosKpop == null || punto == null) {
             return;
@@ -221,18 +490,16 @@ public class FragmentoEvento extends Fragment implements GestorConectividad.List
         controlador.animateTo(punto);
     }
 
-    // METODO QUE COMPRUEBA SI LAS COORDENADAS SON VÁLIDAS
     private boolean tieneCoordenadasValidas(EventoKpop evento) {
         return evento != null && (evento.getLatitud() != 0.0 || evento.getLongitud() != 0.0);
     }
 
-    // METODO QUE COMPRUEBA SI TENEMOS PERMISOS DE LA UBICACIÓN
     private boolean tienePermisoUbicacion() {
         Context context = requireContext();
-        return ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
-    // CENTRAR MAPA AL PULSAR EN UN EVENTO
     @Override
     public void onCentrarEnMapaClick(EventoKpop evento) {
         if (mapaEventosKpop == null || evento == null) {
@@ -245,7 +512,6 @@ public class FragmentoEvento extends Fragment implements GestorConectividad.List
 
         moverCamaraA(new GeoPoint(evento.getLatitud(), evento.getLongitud()), 14.0);
 
-        // MOSTRAR LOS DETALLES DEL EVENTO AL USUARIO
         Marker marcador = marcadoresPorEvento.get(evento);
         if (marcador != null) {
             marcador.showInfoWindow();
@@ -257,13 +523,11 @@ public class FragmentoEvento extends Fragment implements GestorConectividad.List
             return;
         }
 
-        // SI EL USUARIO NOS CONCEDE SU PERMISO NOS CENTRAMOS EN SU UBICACIÓN
         if (ultimaUbicacion != null) {
             moverCamaraA(new GeoPoint(ultimaUbicacion.getLatitude(), ultimaUbicacion.getLongitude()), 10.5);
             return;
         }
 
-        // SI NO HAY UBICACIÓN PERO SÍ EVENTOS NOS CENTRAMOS EN EL PRIMERO
         if (eventosFiltrados != null) {
             for (EventoKpop evento : eventosFiltrados) {
                 if (tieneCoordenadasValidas(evento)) {
@@ -273,15 +537,14 @@ public class FragmentoEvento extends Fragment implements GestorConectividad.List
             }
         }
 
-        // DEFAULT BARCELONA
         moverCamaraA(centro_barcelona, 11.5);
     }
+
     private void mostrarMarcadoresEnMapa(List<EventoKpop> eventos) {
         if (mapaEventosKpop == null || eventos == null) {
             return;
         }
 
-        // ELIMINAMOS MARCADORES ANTIGUOS Y SU REFERENCIA
         mapaEventosKpop.getOverlays().removeIf(overlay -> overlay instanceof Marker);
         marcadoresPorEvento.clear();
 
@@ -307,19 +570,29 @@ public class FragmentoEvento extends Fragment implements GestorConectividad.List
 
     private String obtenerProvinciaUsuario() {
         ultimaUbicacion = null;
-        if (!tienePermisoUbicacion()) {
+        Context context = requireContext();
+        boolean fineOk = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean coarseOk = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!fineOk && !coarseOk) {
             return provincia_default;
         }
 
-        LocationManager locationManager = (LocationManager) requireContext().getSystemService(Context.LOCATION_SERVICE);
+        LocationManager locationManager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
         if (locationManager == null) {
             return provincia_default;
         }
 
-        Location loc = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
-        if (loc == null) {
-            loc = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+        Location loc = null;
+        try {
+            loc = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+            if (loc == null) {
+                loc = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+            }
+        } catch (SecurityException e) {
+            android.util.Log.w("FragmentoEvento", "Sin permiso efectivo para leer ubicación", e);
+            return provincia_default;
         }
+
         if (loc == null) {
             return provincia_default;
         }
@@ -327,7 +600,7 @@ public class FragmentoEvento extends Fragment implements GestorConectividad.List
         ultimaUbicacion = loc;
 
         try {
-            Geocoder geocoder = new Geocoder(requireContext(), Locale.getDefault());
+            Geocoder geocoder = new Geocoder(context, Locale.getDefault());
             List<Address> direcciones = geocoder.getFromLocation(loc.getLatitude(), loc.getLongitude(), 1);
             if (direcciones != null && !direcciones.isEmpty()) {
                 String provincia = direcciones.get(0).getSubAdminArea();
@@ -344,16 +617,18 @@ public class FragmentoEvento extends Fragment implements GestorConectividad.List
 
         return provincia_default;
     }
-    // RESUME LA PANTALLA DE NUEVO
+
     @Override
     public void onResume() {
         super.onResume();
         if (mapaEventosKpop != null) {
             mapaEventosKpop.onResume();
         }
+        if (modoActual == ModoVista.MIS_RECUERDOS) {
+            aplicarModoVista();
+        }
     }
 
-    // PAUSAMOS MAPA SI ESTÁ EN SEGUNDO PLANO
     @Override
     public void onPause() {
         super.onPause();

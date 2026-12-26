@@ -3,8 +3,8 @@ package com.example.proyectodam;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.TextView;
 import android.widget.ImageButton;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
@@ -16,24 +16,28 @@ public class AdaptadorEventosKpop extends RecyclerView.Adapter<AdaptadorEventosK
 
     public interface OnEventoClickListener {
         void onCentrarEnMapaClick(EventoKpop evento);
+        void onRecuerdoClick(EventoKpop evento);
     }
 
     private List<EventoKpop> lista;
     private final OnEventoClickListener listener;
+    private final boolean modoSelector;
 
-    // CONSTRUCTOR CON LISTA VACÍA
     public AdaptadorEventosKpop(List<EventoKpop> lista, OnEventoClickListener listener) {
-        this.lista = (lista != null) ? lista : new ArrayList<>();
-        this.listener = listener;
+        this(lista, listener, false);
     }
 
-    // MÉTODO QUE SUSTITUYE LA LISTA ANTIGUA POR UNA NUEVA
+    public AdaptadorEventosKpop(List<EventoKpop> lista, OnEventoClickListener listener, boolean modoSelector) {
+        this.lista = (lista != null) ? lista : new ArrayList<>();
+        this.listener = listener;
+        this.modoSelector = modoSelector;
+    }
+
     public void actualizarLista(List<EventoKpop> nuevaLista) {
         this.lista = (nuevaLista != null) ? nuevaLista : new ArrayList<>();
         notifyDataSetChanged();
     }
 
-    // CREA LA VISTA XML DE ITEM_EVENTO_KPOP AL AÑADIR UN NUEVO EVENTO
     @NonNull
     @Override
     public EventoViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
@@ -41,33 +45,61 @@ public class AdaptadorEventosKpop extends RecyclerView.Adapter<AdaptadorEventosK
         return new EventoViewHolder(vista);
     }
 
-    // RELLENA LOS DATOS DE CADA NUEVO EVENTO
     @Override
     public void onBindViewHolder(@NonNull EventoViewHolder holder, int position) {
         EventoKpop evento = lista.get(position);
-        holder.tituloEvento.setText(evento.getTitulo());
-        holder.grupoEvento.setText(evento.getGrupo());
-        holder.ciudadFechaEvento.setText(evento.getCiudad() + " · " + evento.getFecha());
+        if (evento == null) {
+            return;
+        }
 
-        holder.btnIrMapaEvento.setOnClickListener(v -> {
+        String titulo = evento.getTitulo() != null ? evento.getTitulo() : "Evento K-Pop";
+        String grupo = evento.getGrupo() != null ? evento.getGrupo() : "";
+        String ciudad = evento.getCiudad() != null ? evento.getCiudad() : "";
+        String fecha = evento.getFecha() != null ? evento.getFecha() : "";
+
+        holder.tituloEvento.setText(titulo);
+        holder.grupoEvento.setText(grupo);
+        holder.grupoEvento.setVisibility(grupo.isEmpty() ? View.GONE : View.VISIBLE);
+
+        String separador = (!ciudad.isEmpty() && !fecha.isEmpty()) ? " · " : "";
+        holder.ciudadFechaEvento.setText(ciudad + separador + fecha);
+
+        if (modoSelector) {
+            holder.btnIrMapaEvento.setVisibility(View.GONE);
+            holder.btnIrMapaEvento.setOnClickListener(null);
+            holder.itemView.setOnClickListener(v -> {
+                if (listener != null) {
+                    listener.onRecuerdoClick(evento);
+                }
+            });
+        } else {
+            holder.btnIrMapaEvento.setVisibility(View.VISIBLE);
+            holder.itemView.setOnClickListener(null);
+            holder.btnIrMapaEvento.setOnClickListener(v -> {
+                if (listener != null) {
+                    listener.onCentrarEnMapaClick(evento);
+                }
+            });
+        }
+
+        holder.btnRecuerdoEvento.setOnClickListener(v -> {
             if (listener != null) {
-                listener.onCentrarEnMapaClick(evento);
+                listener.onRecuerdoClick(evento);
             }
         });
     }
 
-    // DEVUELVE CANTIDAD DE EVENTOS
     @Override
     public int getItemCount() {
         return lista != null ? lista.size() : 0;
     }
 
-    // GUARDA LAS REFERENCIAS A CADA EVENTO PARA NO BUSCARLAS CONTINUAMENTE
     public static class EventoViewHolder extends RecyclerView.ViewHolder {
         TextView tituloEvento;
         TextView grupoEvento;
         TextView ciudadFechaEvento;
         ImageButton btnIrMapaEvento;
+        ImageButton btnRecuerdoEvento;
 
         public EventoViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -75,6 +107,7 @@ public class AdaptadorEventosKpop extends RecyclerView.Adapter<AdaptadorEventosK
             grupoEvento = itemView.findViewById(R.id.tvGrupoEvento);
             ciudadFechaEvento = itemView.findViewById(R.id.tvCiudadFechaEvento);
             btnIrMapaEvento = itemView.findViewById(R.id.btnIrMapaEvento);
+            btnRecuerdoEvento = itemView.findViewById(R.id.btnRecuerdoEvento);
         }
     }
 }
